@@ -6,12 +6,16 @@ public interface IItemService
 {
     // Ottiene tutti gli oggetti del DB con filtri opzionali
     Task<IEnumerable<Item>> GetItemsAsync(
-        bool? has_category,
-        int? id_category,
         string? name,
-        bool? has_image,
+        // useQtyFilter
+        bool? searchLessQty,
         int? quantity,
-        int? id_quantity_unit
+        int? id_quantity_unit,
+        // useImageFilter
+        bool? has_image,
+        // useCategoryFilter
+        bool? has_category,
+        int? id_category
     );
 
     // Ottiene un singolo oggetto del DB tramite il suo ID

@@ -26,12 +26,17 @@ public class ItemService : IItemService
 
     // Ottiene tutti gli oggetti del DB con filtri opzionali
     public async Task<IEnumerable<Item>> GetItemsAsync(
-        bool? has_category,
-        int? id_category,
         string? name,
-        bool? has_image,
+        // useQtyFilter
+        bool? searchLessQty,
         int? quantity,
-        int? id_quantity_unit)
+        int? id_quantity_unit,
+        // useImageFilter
+        bool? has_image,
+        // useCategoryFilter
+        bool? has_category,
+        int? id_category
+        )
     {
         _logger.LogInformation("Retrieving items with filters: has_category={HasCategory}, id_category={IdCategory}, name={Name}, has_image={HasImage}, quantity={Quantity}, id_quantity_unit={IdQuantityUnit}",
             has_category, id_category, name, has_image, quantity, id_quantity_unit);
@@ -39,27 +44,30 @@ public class ItemService : IItemService
         IQueryable<Item> query = _context.Items
             .Include(i => i.QuantityUnit); // include QuantityUnit per evitare query aggiuntive quando si accede a questa proprietà
 
-        if (has_category.HasValue)
-        {
-            if (has_category.Value)
-                query = query.Where(item => item.IdCategory != null);
-            else
-                query = query.Where(item => item.IdCategory == null);
-        }
-
-        if (id_category.HasValue)
-        {
-            // controllare il WHERE per la bitmask
-            query = query.Where(item =>
-                        (item.IdCategory & id_category.Value) == id_category.Value &&
-                        item.IdCategory != null);
-        }
-
+        // filtro nome
         if (!string.IsNullOrEmpty(name))
         {
             query = query.Where(item => item.ItemName.Contains(name));
         }
 
+
+        // === Quantità ===
+        // filtro < o >
+        if (searchLessQty.HasValue && quantity.HasValue)
+        {
+            if (searchLessQty.Value)
+                query = query.Where(item => item.Quantity < quantity.Value);
+            else
+                query = query.Where(item => item.Quantity > quantity.Value);
+        }
+
+        // Tipo di quantità
+        if (id_quantity_unit.HasValue)
+            query = query.Where(item => item.IdQuantityUnit == id_quantity_unit.Value);
+
+
+        // === Immagini ===
+        // filtra item con o senza immagini
         if (has_image.HasValue)
         {
             if (has_image.Value)
@@ -68,11 +76,32 @@ public class ItemService : IItemService
                 query = query.Where(item => item.IdImage == null);
         }
 
-        if (quantity.HasValue)
-            query = query.Where(item => item.Quantity == quantity.Value);
 
-        if (id_quantity_unit.HasValue)
-            query = query.Where(item => item.IdQuantityUnit == id_quantity_unit.Value);
+        // === Categorie ===
+        if (has_category.HasValue)
+        {
+            // se cerchi con le categorie, vedi se hai il filtro degli ID
+            if (has_category.Value) 
+            {
+
+                // se ho un ID cerco gli item con quella bitmask ID
+                if (id_category.HasValue)
+                {
+                    // controllare il WHERE per la bitmask
+                    query = query.Where(item =>
+                                (item.IdCategory & id_category.Value) == id_category.Value &&
+                                item.IdCategory != null);
+                }
+
+                // Se non ho l'ID, cerco tutti gli item con almeno una categoria
+                query = query.Where(item => item.IdCategory != null);
+            }
+            else
+            {
+                query = query.Where(item => item.IdCategory == null);
+            }
+        }
+
 
         var items = await query.ToListAsync();
         _logger.LogInformation("Returned {Count} items", items.Count);
@@ -311,13 +340,16 @@ public class ItemService : IItemService
             throw new KeyNotFoundException($"Item con id {id} non trovato");
         }
 
-        var image = await _context.Images.FindAsync(item.IdImage);
-        if (image != null)
+        if (item.IdImage != null)
         {
-            image.ItemsCount--;
-            _logger.LogInformation("Decremented ItemsCount for image ID {IdImage}, new count: {ItemsCount}", image.IdImage, image.ItemsCount);
+            var image = await _context.Images.FindAsync(item.IdImage);
+            if (image != null)
+            {
+                image.ItemsCount--;
+                _logger.LogInformation("Decremented ItemsCount for image ID {IdImage}, new count: {ItemsCount}", image.IdImage, image.ItemsCount);
+            }
         }
-
+        
         _context.Items.Remove(item);
         await _context.SaveChangesAsync();
 

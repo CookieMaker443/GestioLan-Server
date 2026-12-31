@@ -22,15 +22,19 @@ public class ItemsController : ControllerBase
     [Authorize]
     [HttpGet("GetItems")]
     public async Task<ActionResult<IEnumerable<Item>>> GetItems(
-        [FromQuery] bool? has_category,
-        [FromQuery] int? id_category,
         [FromQuery] string? name,
-        [FromQuery] bool? has_image,
+        // useQtyFilter
+        [FromQuery] bool? searchLessQty,
         [FromQuery] int? quantity,
-        [FromQuery] int? id_quantity_unit
+        [FromQuery] int? id_quantity_unit,
+        // useImageFilter
+        [FromQuery] bool? has_image,
+        // useCategoryFilter
+        [FromQuery] bool? has_category,
+        [FromQuery] int? id_category
         )
     {
-        var items = await _itemService.GetItemsAsync(has_category, id_category, name, has_image, quantity, id_quantity_unit);
+        var items = await _itemService.GetItemsAsync(name, searchLessQty, quantity, id_quantity_unit, has_image, has_category, id_category);
         return Ok(items);
     }
 
